@@ -355,10 +355,57 @@ pub(crate) fn build_imp(imp: &Imp) -> String {
     if let Some(v) = &imp.inf_ad_fisco {
         c.push(tag("infAdFisco", &[], TagContent::Text(v)));
     }
+    if let Some(i) = &imp.ibs_cbs {
+        c.push(build_ibs_cbs(i));
+    }
     if let Some(v) = &imp.v_tot_dfe {
         c.push(tag("vTotDFe", &[], TagContent::Text(v)));
     }
     tag("imp", &[], TagContent::Children(c))
+}
+
+fn txt(name: &str, v: &str) -> String {
+    tag(name, &[], TagContent::Text(v))
+}
+
+fn grp(name: &str, kids: Vec<String>) -> String {
+    tag(name, &[], TagContent::Children(kids))
+}
+
+fn build_ibs_cbs(i: &IbsCbsCte) -> String {
+    let mut c = vec![txt("CST", &i.cst), txt("cClassTrib", &i.c_class_trib)];
+    if i.ind_doacao {
+        c.push(txt("indDoacao", "1"));
+    }
+    if let Some(g) = &i.g_ibs_cbs {
+        c.push(grp(
+            "gIBSCBS",
+            vec![
+                txt("vBC", &g.v_bc),
+                grp("gIBSUF", vec![txt("pIBSUF", &g.p_ibs_uf), txt("vIBSUF", &g.v_ibs_uf)]),
+                grp("gIBSMun", vec![txt("pIBSMun", &g.p_ibs_mun), txt("vIBSMun", &g.v_ibs_mun)]),
+                txt("vIBS", &g.v_ibs),
+                grp("gCBS", vec![txt("pCBS", &g.p_cbs), txt("vCBS", &g.v_cbs)]),
+            ],
+        ));
+    }
+    if let Some(sn) = &i.g_trib_sn {
+        let mut k = vec![];
+        if let Some(a) = &sn.g_ibs_sn {
+            k.push(grp("gIBSSN", vec![txt("pIBSSN", &a.p), txt("vIBSSN", &a.v)]));
+        }
+        if let Some(a) = &sn.g_cbs_sn {
+            k.push(grp("gCBSSN", vec![txt("pCBSSN", &a.p), txt("vCBSSN", &a.v)]));
+        }
+        c.push(grp("gTribSN", k));
+    }
+    if let Some(e) = &i.g_estorno_cred {
+        c.push(grp(
+            "gEstornoCred",
+            vec![txt("vIBSEstCred", &e.v_ibs_est_cred), txt("vCBSEstCred", &e.v_cbs_est_cred)],
+        ));
+    }
+    grp("IBSCBS", c)
 }
 
 pub(crate) fn build_icms(icms: &Icms) -> String {

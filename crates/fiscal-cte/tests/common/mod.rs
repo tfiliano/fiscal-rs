@@ -123,6 +123,7 @@ pub fn sample_cte() -> CteBuildData {
             v_tot_trib: None,
             inf_ad_fisco: None,
             v_tot_dfe: Some("1500.00".into()),
+            ibs_cbs: None,
         },
         inf_cte_norm: InfCteNorm {
             inf_carga: InfCarga {
@@ -241,6 +242,7 @@ pub fn sample_cteos() -> fiscal_cte::types_os::CteOsBuildData {
             v_tot_trib: None,
             inf_ad_fisco: None,
             v_tot_dfe: Some("100.00".into()),
+            ibs_cbs: None,
         },
         inf_cte_norm: InfCteNormOs {
             inf_servico: InfServico {

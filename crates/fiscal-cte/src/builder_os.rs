@@ -351,6 +351,7 @@ mod tests {
                 v_tot_trib: None,
                 inf_ad_fisco: None,
                 v_tot_dfe: None,
+                ibs_cbs: None,
             },
             inf_cte_norm: InfCteNormOs {
                 inf_servico: InfServico {

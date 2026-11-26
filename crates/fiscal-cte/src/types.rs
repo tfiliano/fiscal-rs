@@ -360,6 +360,74 @@ pub struct Imp {
     /// against it and rejects with cStat 531 when it is absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub v_tot_dfe: Option<String>,
+    /// `IBSCBS` — grupo de IBS/CBS (reforma tributária), antes de `vTotDFe`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ibs_cbs: Option<IbsCbsCte>,
+}
+
+/// `<IBSCBS>` (`TTribCTe`) — tributação de IBS/CBS declarada pelo emitente.
+/// Os grupos `gDif`/`gDevTrib`/`gRed`/`gALCZFMCBS`/`gTribRegular`/
+/// `gTribCompraGov` ainda não são emitidos.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct IbsCbsCte {
+    /// `CST` — 3 dígitos.
+    pub cst: String,
+    /// `cClassTrib` — 6 dígitos.
+    pub c_class_trib: String,
+    /// `indDoacao` — `1` quando a operação é doação.
+    #[serde(default)]
+    pub ind_doacao: bool,
+    /// `gIBSCBS` — base, alíquotas e valores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_ibs_cbs: Option<GIbsCbsCte>,
+    /// `gTribSN` — apuração no Simples Nacional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_trib_sn: Option<GTribSnCte>,
+    /// `gEstornoCred` — estorno de crédito.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_estorno_cred: Option<GEstornoCredCte>,
+}
+
+/// `gIBSCBS` (`TCIBS`). Alíquotas com 2–4 casas, valores com 2.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct GIbsCbsCte {
+    pub v_bc: String,
+    pub p_ibs_uf: String,
+    pub v_ibs_uf: String,
+    pub p_ibs_mun: String,
+    pub v_ibs_mun: String,
+    /// `vIBS` — total de IBS (UF + município).
+    pub v_ibs: String,
+    pub p_cbs: String,
+    pub v_cbs: String,
+}
+
+/// Par alíquota/valor de `gIBSSN` e `gCBSSN`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct AliqValCte {
+    pub p: String,
+    pub v: String,
+}
+
+/// `gTribSN` (`TTribSN`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct GTribSnCte {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_ibs_sn: Option<AliqValCte>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_cbs_sn: Option<AliqValCte>,
+}
+
+/// `gEstornoCred` (`TEstornoCred`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct GEstornoCredCte {
+    pub v_ibs_est_cred: String,
+    pub v_cbs_est_cred: String,
 }
 
 /// `<ICMS>` — the ICMS taxation group (`TImp` choice).

@@ -64,3 +64,29 @@ fn v_tot_dfe_e_o_ultimo_filho_de_imp() {
         "vTotDFe deve fechar o grupo imp: {xml}"
     );
 }
+
+#[test]
+fn cte_com_ibs_cbs_validates() {
+    use fiscal_cte::types::{GIbsCbsCte, IbsCbsCte};
+    let mut d = common::sample_cte();
+    let imp = &mut d.imp;
+    imp.ibs_cbs = Some(IbsCbsCte {
+        cst: "000".into(),
+        c_class_trib: "000001".into(),
+        ind_doacao: false,
+        g_ibs_cbs: Some(GIbsCbsCte {
+            v_bc: "1500.00".into(),
+            p_ibs_uf: "0.1000".into(),
+            v_ibs_uf: "1.50".into(),
+            p_ibs_mun: "0.0000".into(),
+            v_ibs_mun: "0.00".into(),
+            v_ibs: "1.50".into(),
+            p_cbs: "0.9000".into(),
+            v_cbs: "13.50".into(),
+        }),
+        g_trib_sn: None,
+        g_estorno_cred: None,
+    });
+    imp.v_tot_dfe = Some("1515.00".into());
+    gate(&d, "CT-e com IBS/CBS");
+}
