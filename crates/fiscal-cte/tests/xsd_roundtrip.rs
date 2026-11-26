@@ -54,3 +54,13 @@ fn cte_substituto_validates() {
     });
     gate(&d, "CT-e Substituto");
 }
+
+#[test]
+fn v_tot_dfe_e_o_ultimo_filho_de_imp() {
+    // NT 2025.001: SVRS compara vRec com vTotDFe e rejeita 531 quando ausente.
+    let xml = build_cte_xml(&common::sample_cte()).unwrap();
+    assert!(
+        xml.contains("<vTotDFe>1500.00</vTotDFe></imp>"),
+        "vTotDFe deve fechar o grupo imp: {xml}"
+    );
+}

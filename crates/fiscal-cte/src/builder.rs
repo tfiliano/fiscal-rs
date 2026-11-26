@@ -355,6 +355,9 @@ pub(crate) fn build_imp(imp: &Imp) -> String {
     if let Some(v) = &imp.inf_ad_fisco {
         c.push(tag("infAdFisco", &[], TagContent::Text(v)));
     }
+    if let Some(v) = &imp.v_tot_dfe {
+        c.push(tag("vTotDFe", &[], TagContent::Text(v)));
+    }
     tag("imp", &[], TagContent::Children(c))
 }
 

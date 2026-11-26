@@ -355,6 +355,11 @@ pub struct Imp {
     /// `infAdFisco` — additional fisco information.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inf_ad_fisco: Option<String>,
+    /// `vTotDFe` — total value of the document (vTPrest + IBS + CBS), last
+    /// child of `imp` (NT 2025.001, reforma tributária). SVRS compares `vRec`
+    /// against it and rejects with cStat 531 when it is absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_tot_dfe: Option<String>,
 }
 
 /// `<ICMS>` — the ICMS taxation group (`TImp` choice).

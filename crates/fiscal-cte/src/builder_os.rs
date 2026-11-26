@@ -350,6 +350,7 @@ mod tests {
                 icms: Icms::IcmsSn { ind_sn: "1".into() },
                 v_tot_trib: None,
                 inf_ad_fisco: None,
+                v_tot_dfe: None,
             },
             inf_cte_norm: InfCteNormOs {
                 inf_servico: InfServico {

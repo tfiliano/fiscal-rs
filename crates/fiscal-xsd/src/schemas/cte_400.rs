@@ -22,6 +22,10 @@ static FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../schemas/cte_400/tiposGeralCTe_v4.00.xsd"),
     ),
     (
+        "DFeTiposBasicos_v1.00.xsd",
+        include_bytes!("../../schemas/cte_400/DFeTiposBasicos_v1.00.xsd"),
+    ),
+    (
         "xmldsig-core-schema_v1.01.xsd",
         include_bytes!("../../schemas/cte_400/xmldsig-core-schema_v1.01.xsd"),
     ),
@@ -46,6 +50,10 @@ static FILES_OS: &[(&str, &[u8])] = &[
         include_bytes!("../../schemas/cte_400/tiposGeralCTe_v4.00.xsd"),
     ),
     (
+        "DFeTiposBasicos_v1.00.xsd",
+        include_bytes!("../../schemas/cte_400/DFeTiposBasicos_v1.00.xsd"),
+    ),
+    (
         "xmldsig-core-schema_v1.01.xsd",
         include_bytes!("../../schemas/cte_400/xmldsig-core-schema_v1.01.xsd"),
     ),
@@ -66,6 +74,10 @@ static FILES_GTVE: &[(&str, &[u8])] = &[
     (
         "tiposGeralCTe_v4.00.xsd",
         include_bytes!("../../schemas/cte_400/tiposGeralCTe_v4.00.xsd"),
+    ),
+    (
+        "DFeTiposBasicos_v1.00.xsd",
+        include_bytes!("../../schemas/cte_400/DFeTiposBasicos_v1.00.xsd"),
     ),
     (
         "xmldsig-core-schema_v1.01.xsd",
