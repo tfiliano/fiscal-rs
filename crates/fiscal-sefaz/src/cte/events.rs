@@ -136,17 +136,19 @@ pub fn build_cte_cce(
         !correcoes.is_empty(),
         "CCe requires at least one infCorrecao group"
     );
+    // Texto proprio do CT-e (diferente do da NF-e): precisa ser identico a
+    // enumeracao de `evCCeCTe_v4.00.xsd`, senao a SEFAZ rejeita com cStat 630.
     let x_cond_uso = concat!(
-        "A Carta de Correcao e disciplinada pelo paragrafo ",
-        "1o-A do art. 7o do Convenio S/N, de 15 de dezembro de 1970 ",
-        "e pode ser utilizada para regularizacao de erro ocorrido ",
-        "na emissao de documento fiscal, desde que o erro nao esteja ",
-        "relacionado com: I - as variaveis que determinam o valor ",
-        "do imposto tais como: base de calculo, aliquota, ",
-        "diferenca de preco, quantidade, valor da operacao ou da ",
-        "prestacao; II - a correcao de dados cadastrais que implique ",
-        "mudanca do remetente ou do destinatario; III - a data de ",
-        "emissao ou de saida."
+        "A Carta de Correcao e disciplinada pelo Art. 58-B do ",
+        "CONVENIO/SINIEF 06/89: Fica permitida a utilizacao de carta ",
+        "de correcao, para regularizacao de erro ocorrido na emissao ",
+        "de documentos fiscais relativos a prestacao de servico de ",
+        "transporte, desde que o erro nao esteja relacionado com: ",
+        "I - as variaveis que determinam o valor do imposto tais como: ",
+        "base de calculo, aliquota, diferenca de preco, quantidade, ",
+        "valor da prestacao;II - a correcao de dados cadastrais que ",
+        "implique mudanca do emitente, tomador, remetente ou do ",
+        "destinatario;III - a data de emissao ou de saida."
     );
 
     let mut grupos = String::new();
@@ -236,6 +238,30 @@ mod tests {
         assert!(xml.contains("<nroItemAlterado>1</nroItemAlterado>"));
         assert!(xml.contains("<xCondUso>"));
         assert!(xml.contains("<nSeqEvento>2</nSeqEvento>"));
+    }
+
+    #[test]
+    fn cce_usa_x_cond_uso_exato_do_xsd() {
+        // Literal sem acentuacao da enumeracao de `evCCeCTe_v4.00.xsd`.
+        // A SEFAZ compara caractere a caractere (cStat 630 se divergir).
+        const XSD_X_COND_USO: &str = "A Carta de Correcao e disciplinada pelo Art. 58-B do CONVENIO/SINIEF 06/89: Fica permitida a utilizacao de carta de correcao, para regularizacao de erro ocorrido na emissao de documentos fiscais relativos a prestacao de servico de transporte, desde que o erro nao esteja relacionado com: I - as variaveis que determinam o valor do imposto tais como: base de calculo, aliquota, diferenca de preco, quantidade, valor da prestacao;II - a correcao de dados cadastrais que implique mudanca do emitente, tomador, remetente ou do destinatario;III - a data de emissao ou de saida.";
+        let cors = vec![CteCorrecao {
+            grupo_alterado: "compl".into(),
+            campo_alterado: "xObs".into(),
+            valor_alterado: "Entrega reagendada".into(),
+            nro_item_alterado: None,
+        }];
+        let xml = build_cte_cce(
+            &chave(),
+            &cors,
+            1,
+            "12345678000199",
+            SefazEnvironment::Homologation,
+        );
+        assert!(
+            xml.contains(&format!("<xCondUso>{XSD_X_COND_USO}</xCondUso>")),
+            "xCondUso fora da enumeracao do XSD: {xml}"
+        );
     }
 
     #[test]
