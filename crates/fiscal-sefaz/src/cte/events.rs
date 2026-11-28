@@ -11,6 +11,7 @@
 //! - **Carta de Correção / CCe** (`110110`).
 
 use fiscal_core::types::SefazEnvironment;
+use fiscal_core::xml_utils::escape_xml;
 
 use super::{CTE_NAMESPACE, CTE_VERSION};
 
@@ -30,7 +31,8 @@ pub struct CteCorrecao {
     pub campo_alterado: String,
     /// Novo valor do campo.
     pub valor_alterado: String,
-    /// Número do item alterado (quando o grupo é repetível). Default `1`.
+    /// Número do item alterado (quando o grupo é repetível). Ausente ou em
+    /// branco vira `1`.
     pub nro_item_alterado: Option<String>,
 }
 
@@ -153,10 +155,19 @@ pub fn build_cte_cce(
 
     let mut grupos = String::new();
     for c in correcoes {
-        let nro = c.nro_item_alterado.as_deref().unwrap_or("1");
+        // Item em branco vale como nao informado (o XSD rejeita a tag vazia).
+        let nro = c
+            .nro_item_alterado
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .unwrap_or("1");
         grupos.push_str(&format!(
-            "<infCorrecao><grupoAlterado>{}</grupoAlterado><campoAlterado>{}</campoAlterado><valorAlterado>{}</valorAlterado><nroItemAlterado>{nro}</nroItemAlterado></infCorrecao>",
-            c.grupo_alterado, c.campo_alterado, c.valor_alterado
+            "<infCorrecao><grupoAlterado>{}</grupoAlterado><campoAlterado>{}</campoAlterado><valorAlterado>{}</valorAlterado><nroItemAlterado>{}</nroItemAlterado></infCorrecao>",
+            escape_xml(&c.grupo_alterado),
+            escape_xml(&c.campo_alterado),
+            escape_xml(&c.valor_alterado),
+            escape_xml(nro)
         ));
     }
 
@@ -261,6 +272,79 @@ mod tests {
         assert!(
             xml.contains(&format!("<xCondUso>{XSD_X_COND_USO}</xCondUso>")),
             "xCondUso fora da enumeracao do XSD: {xml}"
+        );
+    }
+
+    fn cce_com(valor: &str, nro_item: Option<&str>) -> String {
+        let cors = vec![CteCorrecao {
+            grupo_alterado: "compl".into(),
+            campo_alterado: "xObs".into(),
+            valor_alterado: valor.into(),
+            nro_item_alterado: nro_item.map(Into::into),
+        }];
+        build_cte_cce(
+            &chave(),
+            &cors,
+            1,
+            "12345678000199",
+            SefazEnvironment::Homologation,
+        )
+    }
+
+    #[test]
+    fn cce_escapa_caracteres_especiais_do_valor() {
+        let xml = cce_com(r#"Silva & Filhos <matriz> "SP""#, None);
+        // Aspas ficam literais em texto (C14N), senao o digest diverge.
+        assert!(
+            xml.contains(
+                r#"<valorAlterado>Silva &amp; Filhos &lt;matriz&gt; "SP"</valorAlterado>"#
+            ),
+            "valorAlterado sem escape: {xml}"
+        );
+    }
+
+    #[test]
+    fn cce_escapa_grupo_e_campo() {
+        let cors = vec![CteCorrecao {
+            grupo_alterado: "a<b".into(),
+            campo_alterado: "c&d".into(),
+            valor_alterado: "x".into(),
+            nro_item_alterado: None,
+        }];
+        let xml = build_cte_cce(
+            &chave(),
+            &cors,
+            1,
+            "12345678000199",
+            SefazEnvironment::Homologation,
+        );
+        assert!(
+            xml.contains("<grupoAlterado>a&lt;b</grupoAlterado>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<campoAlterado>c&amp;d</campoAlterado>"),
+            "{xml}"
+        );
+    }
+
+    #[test]
+    fn cce_nro_item_em_branco_usa_default() {
+        for vazio in ["", "   "] {
+            let xml = cce_com("x", Some(vazio));
+            assert!(
+                xml.contains("<nroItemAlterado>1</nroItemAlterado>"),
+                "item {vazio:?}: {xml}"
+            );
+        }
+    }
+
+    #[test]
+    fn cce_nro_item_informado_e_mantido() {
+        let xml = cce_com("x", Some(" 2 "));
+        assert!(
+            xml.contains("<nroItemAlterado>2</nroItemAlterado>"),
+            "{xml}"
         );
     }
 
