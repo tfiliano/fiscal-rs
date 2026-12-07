@@ -108,6 +108,7 @@ fn sample() -> MdfeBuildData {
             c_unid: "01".to_string(),
             q_carga: 1200.5,
         },
+        prod_pred: None,
         inf_adic: Some(InfAdic {
             inf_ad_fisco: None,
             inf_cpl: Some("Carga frágil".to_string()),
@@ -506,4 +507,56 @@ fn xsd_antt_completo_respeita_a_ordem_do_schema() {
     assert!(pos("<infContratante>") < pos("<infPag>"));
     assert!(pos("</infPag>") < pos("</infANTT>"));
     assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn xsd_prod_pred_simples_fica_entre_inf_doc_e_tot() {
+    let mut data = sample();
+    data.prod_pred = Some(ProdPred {
+        tp_carga: "05".to_string(),
+        x_prod: "AUTOPECAS".to_string(),
+        c_ean: None,
+        ncm: Some("87089990".to_string()),
+        inf_lotacao: None,
+    });
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert!(xml.contains(
+        "<prodPred><tpCarga>05</tpCarga><xProd>AUTOPECAS</xProd><NCM>87089990</NCM></prodPred>"
+    ));
+    let pos = |n: &str| xml.find(n).unwrap();
+    assert!(pos("</infDoc>") < pos("<prodPred>"));
+    assert!(pos("</prodPred>") < pos("<tot>"));
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn xsd_prod_pred_com_lotacao_cep_e_coordenadas() {
+    let mut data = sample();
+    data.prod_pred = Some(ProdPred {
+        tp_carga: "01".to_string(),
+        x_prod: "SOJA EM GRAOS".to_string(),
+        c_ean: Some("SEM GTIN".to_string()),
+        ncm: None,
+        inf_lotacao: Some(InfLotacao {
+            inf_local_carrega: LocalLotacao::Cep {
+                cep: "90010000".to_string(),
+            },
+            inf_local_descarrega: LocalLotacao::Coordenadas {
+                latitude: "-27.595378".to_string(),
+                longitude: "-48.548050".to_string(),
+            },
+        }),
+    });
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert!(xml.contains("<infLocalCarrega><CEP>90010000</CEP></infLocalCarrega>"));
+    assert!(xml.contains(
+        "<infLocalDescarrega><latitude>-27.595378</latitude><longitude>-48.548050</longitude></infLocalDescarrega>"
+    ));
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn sem_prod_pred_nao_emite_o_grupo() {
+    let xml = build_mdfe_xml(&sample()).unwrap();
+    assert!(!xml.contains("prodPred"));
 }

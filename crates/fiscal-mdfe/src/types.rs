@@ -27,6 +27,9 @@ pub struct MdfeBuildData {
     pub inf_doc: InfDoc,
     /// `<tot>` — document totals.
     pub tot: Tot,
+    /// `<prodPred>` — produto predominante (entre `infDoc` e `tot`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prod_pred: Option<ProdPred>,
     /// `<infAdic>` — optional additional information.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inf_adic: Option<InfAdic>,
@@ -671,4 +674,54 @@ pub struct InfAdic {
     /// `infCpl` — additional taxpayer-interest information.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inf_cpl: Option<String>,
+}
+
+// ── prodPred ─────────────────────────────────────────────────────────────────
+
+/// `prodPred` — produto predominante da carga.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct ProdPred {
+    /// `tpCarga` — `01` granel sólido … `12` granel pressurizada (Res. ANTT 5.849/2019).
+    pub tp_carga: String,
+    /// `xProd` — descrição do produto (1..120).
+    pub x_prod: String,
+    /// `cEAN` — GTIN (`SEM GTIN`, 8 ou 12..14 dígitos).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c_ean: Option<String>,
+    /// `NCM` — 2 ou 8 dígitos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ncm: Option<String>,
+    /// `infLotacao` — só para MDF-e de carga lotação.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inf_lotacao: Option<InfLotacao>,
+}
+
+/// `infLotacao` — locais de carga e descarga da carga lotação.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct InfLotacao {
+    /// `infLocalCarrega`.
+    pub inf_local_carrega: LocalLotacao,
+    /// `infLocalDescarrega`.
+    pub inf_local_descarrega: LocalLotacao,
+}
+
+/// Local de carga/descarga: CEP **ou** coordenadas.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum LocalLotacao {
+    /// `CEP` — 8 dígitos.
+    Cep {
+        /// CEP.
+        cep: String,
+    },
+    /// `latitude` + `longitude` (6 casas decimais).
+    Coordenadas {
+        /// Latitude.
+        latitude: String,
+        /// Longitude.
+        longitude: String,
+    },
 }

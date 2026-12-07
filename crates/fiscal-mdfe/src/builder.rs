@@ -40,9 +40,10 @@ pub fn build_mdfe_xml(data: &MdfeBuildData) -> Result<String, FiscalError> {
         build_emit(&data.emit),
         build_inf_modal(&data.modal)?,
         build_inf_doc(&data.inf_doc),
-        build_tot(&data.tot),
     ]
     .into_iter()
+    .chain(data.prod_pred.as_ref().map(build_prod_pred))
+    .chain(std::iter::once(build_tot(&data.tot)))
     .chain(data.inf_adic.as_ref().map(build_inf_adic))
     .collect::<Vec<_>>();
 
@@ -614,6 +615,44 @@ fn build_inf_doc(doc: &InfDoc) -> String {
 }
 
 // ── tot ──────────────────────────────────────────────────────────────────────
+
+fn build_prod_pred(p: &ProdPred) -> String {
+    let mut children = vec![
+        tag("tpCarga", &[], TagContent::Text(&p.tp_carga)),
+        tag("xProd", &[], TagContent::Text(&p.x_prod)),
+    ];
+    if let Some(e) = &p.c_ean {
+        children.push(tag("cEAN", &[], TagContent::Text(e)));
+    }
+    if let Some(n) = &p.ncm {
+        children.push(tag("NCM", &[], TagContent::Text(n)));
+    }
+    if let Some(l) = &p.inf_lotacao {
+        children.push(tag(
+            "infLotacao",
+            &[],
+            TagContent::Children(vec![
+                build_local_lotacao("infLocalCarrega", &l.inf_local_carrega),
+                build_local_lotacao("infLocalDescarrega", &l.inf_local_descarrega),
+            ]),
+        ));
+    }
+    tag("prodPred", &[], TagContent::Children(children))
+}
+
+fn build_local_lotacao(name: &str, l: &LocalLotacao) -> String {
+    let children = match l {
+        LocalLotacao::Cep { cep } => vec![tag("CEP", &[], TagContent::Text(cep))],
+        LocalLotacao::Coordenadas {
+            latitude,
+            longitude,
+        } => vec![
+            tag("latitude", &[], TagContent::Text(latitude)),
+            tag("longitude", &[], TagContent::Text(longitude)),
+        ],
+    };
+    tag(name, &[], TagContent::Children(children))
+}
 
 fn build_tot(tot: &Tot) -> String {
     let mut children = Vec::new();
