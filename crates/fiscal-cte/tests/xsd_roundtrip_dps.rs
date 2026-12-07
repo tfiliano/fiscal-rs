@@ -183,11 +183,12 @@ fn sample_ibscbs() -> Ibscbs {
     Ibscbs {
         fin_nfse: "0".into(),
         ind_final: Some("1".into()),
-        c_ind_op: "100101".into(),
+        c_ind_op: Some("100101".into()),
         ind_dest: "0".into(),
         cst: "000".into(),
         c_class_trib: "000001".into(),
         c_cred_pres: None,
+        ..Default::default()
     }
 }
 
@@ -259,4 +260,96 @@ fn nt004_output_is_unchanged() {
     assert!(xml.contains("<tpEmit>1</tpEmit><cLocEmi>"));
     assert!(xml.contains("<IBSCBS><finNFSe>0</finNFSe>"));
     assert!(xml.contains("<trib><gIBSCBS><CST>000</CST>"));
+}
+
+fn nt009_with(f: impl FnOnce(&mut Ibscbs)) -> String {
+    let mut data = sample();
+    let mut ib = sample_ibscbs();
+    f(&mut ib);
+    data.ibscbs = Some(ib);
+    build_dps_xml_with(&data, LeiauteDps::Nt009)
+}
+
+#[test]
+fn nt009_c_ind_op_is_optional() {
+    let xml = nt009_with(|ib| ib.c_ind_op = None);
+    assert!(!xml.contains("cIndOp"));
+    assert_nt009_valid(&xml, "DPS NT 009 sem cIndOp");
+}
+
+#[test]
+fn nt009_tp_oper_ente_gov_and_ref_nfse_in_xsd_order() {
+    let chave = format!("{}{}", "3550308", "1".repeat(43));
+    let xml = nt009_with(|ib| {
+        ib.tp_oper = Some("1".into());
+        ib.tp_ente_gov = Some("4".into());
+        ib.g_ref_nfse = vec![chave.clone(), chave.clone()];
+        ib.ind_dest = "1".into();
+        ib.dest = Some(DestIbscbs {
+            doc: DocDest::Cnpj("44555666000172".into()),
+            x_nome: "DESTINATARIO LTDA".into(),
+            end: Some(EnderNac {
+                x_lgr: "AV PAULISTA".into(),
+                nro: "1000".into(),
+                x_cpl: None,
+                x_bairro: "BELA VISTA".into(),
+                c_mun: "3550308".into(),
+                cep: "01310100".into(),
+            }),
+            fone: None,
+            email: Some("d@x.com".into()),
+        });
+    });
+    assert!(xml.contains("<cIndOp>100101</cIndOp><tpOper>1</tpOper><gRefNFSe><refNFSe>"));
+    assert!(xml.contains("</gRefNFSe><tpEnteGov>4</tpEnteGov><indDest>1</indDest><dest><CNPJ>"));
+    assert_nt009_valid(&xml, "DPS NT 009 c/ tpOper+gRefNFSe+tpEnteGov+dest");
+}
+
+#[test]
+fn nt009_dest_nif_and_c_nao_nif_validate() {
+    for doc in [DocDest::Nif("AB123456".into()), DocDest::CNaoNif("1".into()), DocDest::Cpf("12345678909".into())] {
+        let xml = nt009_with(|ib| {
+            ib.ind_dest = "1".into();
+            ib.dest = Some(DestIbscbs { doc, x_nome: "EXTERIOR".into(), end: None, fone: None, email: None });
+        });
+        assert_nt009_valid(&xml, "DPS NT 009 c/ dest");
+    }
+}
+
+#[test]
+fn nt009_g_trib_regular_and_g_dif_after_cred_pres() {
+    let xml = nt009_with(|ib| {
+        ib.c_cred_pres = Some("01".into());
+        ib.g_trib_regular = Some(TribRegularIbscbs { cst_reg: "000".into(), c_class_trib_reg: "000001".into() });
+        ib.g_dif = Some(DifIbscbs { p_dif_uf: "10.00".into(), p_dif_mun: "20.00".into(), p_dif_cbs: "100".into() });
+    });
+    assert!(xml.contains(
+        "<gIBSCBS><cCredPres>01</cCredPres><gTribRegular><CSTReg>000</CSTReg><cClassTribReg>000001</cClassTribReg></gTribRegular><gDif><pDifUF>10.00</pDifUF><pDifMun>20.00</pDifMun><pDifCBS>100</pDifCBS></gDif></gIBSCBS>"
+    ));
+    assert_nt009_valid(&xml, "DPS NT 009 c/ gTribRegular+gDif");
+    // gIBSCBS sem cCredPres
+    let xml = nt009_with(|ib| {
+        ib.g_dif = Some(DifIbscbs { p_dif_uf: "0".into(), p_dif_mun: "0".into(), p_dif_cbs: "0".into() });
+    });
+    assert_nt009_valid(&xml, "DPS NT 009 c/ gDif sozinho");
+}
+
+#[test]
+fn nt009_bens_moveis_validate() {
+    let xml = nt009_with(|ib| {
+        ib.bens_moveis = vec![BemMovel { c_ncm: "84295100".into(), x_ncm: "CARREGADEIRA".into(), qtd: "2".into() }];
+    });
+    assert!(xml.contains("<bensMoveis><cNCMBemMovel>84295100</cNCMBemMovel>"));
+    assert_nt009_valid(&xml, "DPS NT 009 c/ bensMoveis");
+}
+
+#[test]
+fn nt004_ignores_nt009_only_ibscbs_fields() {
+    let mut data = sample();
+    let mut ib = sample_ibscbs();
+    ib.tp_oper = Some("1".into());
+    ib.g_dif = Some(DifIbscbs { p_dif_uf: "0".into(), p_dif_mun: "0".into(), p_dif_cbs: "0".into() });
+    data.ibscbs = Some(ib);
+    let xml = build_dps_xml(&data);
+    assert!(!xml.contains("tpOper") && !xml.contains("gDif"));
 }

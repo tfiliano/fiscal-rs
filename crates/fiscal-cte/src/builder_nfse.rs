@@ -320,36 +320,85 @@ fn build_trib_fed(tf: &TribFed) -> String {
     tag("tribFed", &[], TagContent::Children(c))
 }
 
-/// `<IBSCBS>` (TCRTCInfoIBSCBS) — declaração de IBS/CBS no nível de `infDPS`.
+/// `<IBSCBS>` (TCRTCInfoIBSCBS) - declaração de IBS/CBS no nível de `infDPS`.
 ///
-/// Sequência NT 004: finNFSe, indFinal?, cIndOp, indDest,
+/// Sequência NT 004: finNFSe, indFinal?, cIndOp?, indDest,
 /// valores>trib>gIBSCBS{CST, cClassTrib, cCredPres?}.
 ///
-/// Sequência NT 009: indFinal?, cIndOp, indDest,
-/// valores>trib>{CST, cClassTrib, gIBSCBS?{cCredPres?}} (finNFSe vai em infDPS).
+/// Sequência NT 009: indFinal?, cIndOp?, tpOper?, gRefNFSe?, tpEnteGov?, indDest,
+/// dest?, bensMoveis*, valores>trib>{CST, cClassTrib,
+/// gIBSCBS?{cCredPres?, gTribRegular?, gDif?}} (finNFSe vai em infDPS).
 fn build_ibscbs(ib: &Ibscbs, nt009: bool) -> String {
+    let t = |n: &str, v: &str| tag(n, &[], TagContent::Text(v));
     let mut c = Vec::new();
     if !nt009 {
-        c.push(tag("finNFSe", &[], TagContent::Text(&ib.fin_nfse)));
+        c.push(t("finNFSe", &ib.fin_nfse));
     }
     if let Some(x) = &ib.ind_final {
-        c.push(tag("indFinal", &[], TagContent::Text(x)));
+        c.push(t("indFinal", x));
     }
-    c.push(tag("cIndOp", &[], TagContent::Text(&ib.c_ind_op)));
-    c.push(tag("indDest", &[], TagContent::Text(&ib.ind_dest)));
-
-    let cst = tag("CST", &[], TagContent::Text(&ib.cst));
-    let c_class_trib = tag("cClassTrib", &[], TagContent::Text(&ib.c_class_trib));
-    let c_cred_pres = ib
-        .c_cred_pres
-        .as_ref()
-        .map(|x| tag("cCredPres", &[], TagContent::Text(x)));
-    let trib_children = if nt009 {
-        let mut t = vec![cst, c_class_trib];
-        if let Some(cp) = c_cred_pres {
-            t.push(tag("gIBSCBS", &[], TagContent::Children(vec![cp])));
+    if let Some(x) = &ib.c_ind_op {
+        c.push(t("cIndOp", x));
+    }
+    if nt009 {
+        if let Some(x) = &ib.tp_oper {
+            c.push(t("tpOper", x));
         }
-        t
+        if !ib.g_ref_nfse.is_empty() {
+            let refs = ib.g_ref_nfse.iter().map(|k| t("refNFSe", k)).collect();
+            c.push(tag("gRefNFSe", &[], TagContent::Children(refs)));
+        }
+        if let Some(x) = &ib.tp_ente_gov {
+            c.push(t("tpEnteGov", x));
+        }
+    }
+    c.push(t("indDest", &ib.ind_dest));
+    if nt009 {
+        if let Some(d) = &ib.dest {
+            c.push(build_dest(d));
+        }
+        for b in &ib.bens_moveis {
+            c.push(tag(
+                "bensMoveis",
+                &[],
+                TagContent::Children(vec![
+                    t("cNCMBemMovel", &b.c_ncm),
+                    t("xNCMBemMovel", &b.x_ncm),
+                    t("qtdNCMBemMovel", &b.qtd),
+                ]),
+            ));
+        }
+    }
+
+    let cst = t("CST", &ib.cst);
+    let c_class_trib = t("cClassTrib", &ib.c_class_trib);
+    let c_cred_pres = ib.c_cred_pres.as_ref().map(|x| t("cCredPres", x));
+    let trib_children = if nt009 {
+        let mut g = Vec::new();
+        g.extend(c_cred_pres);
+        if let Some(r) = &ib.g_trib_regular {
+            g.push(tag(
+                "gTribRegular",
+                &[],
+                TagContent::Children(vec![t("CSTReg", &r.cst_reg), t("cClassTribReg", &r.c_class_trib_reg)]),
+            ));
+        }
+        if let Some(d) = &ib.g_dif {
+            g.push(tag(
+                "gDif",
+                &[],
+                TagContent::Children(vec![
+                    t("pDifUF", &d.p_dif_uf),
+                    t("pDifMun", &d.p_dif_mun),
+                    t("pDifCBS", &d.p_dif_cbs),
+                ]),
+            ));
+        }
+        let mut tr = vec![cst, c_class_trib];
+        if !g.is_empty() {
+            tr.push(tag("gIBSCBS", &[], TagContent::Children(g)));
+        }
+        tr
     } else {
         let mut sit = vec![cst, c_class_trib];
         sit.extend(c_cred_pres);
@@ -360,4 +409,25 @@ fn build_ibscbs(ib: &Ibscbs, nt009: bool) -> String {
     c.push(valores);
 
     tag("IBSCBS", &[], TagContent::Children(c))
+}
+
+/// `<dest>` (TCRTCInfoDest).
+fn build_dest(d: &DestIbscbs) -> String {
+    let doc = match &d.doc {
+        DocDest::Cnpj(v) => tag("CNPJ", &[], TagContent::Text(v)),
+        DocDest::Cpf(v) => tag("CPF", &[], TagContent::Text(v)),
+        DocDest::Nif(v) => tag("NIF", &[], TagContent::Text(v)),
+        DocDest::CNaoNif(v) => tag("cNaoNIF", &[], TagContent::Text(v)),
+    };
+    let mut c = vec![doc, tag("xNome", &[], TagContent::Text(&d.x_nome))];
+    if let Some(e) = &d.end {
+        c.push(build_ender(e));
+    }
+    if let Some(v) = &d.fone {
+        c.push(tag("fone", &[], TagContent::Text(v)));
+    }
+    if let Some(v) = &d.email {
+        c.push(tag("email", &[], TagContent::Text(v)));
+    }
+    tag("dest", &[], TagContent::Children(c))
 }

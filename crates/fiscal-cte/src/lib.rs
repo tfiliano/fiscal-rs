@@ -62,7 +62,9 @@ pub use signing::{
 pub use types::CteBuildData;
 pub use types_bpe::BpeBuildData;
 pub use types_gtve::GtveBuildData;
-pub use types_nfse::{DpsBuildData, LeiauteDps};
+pub use types_nfse::{
+    BemMovel, DestIbscbs, DifIbscbs, DocDest, DpsBuildData, Ibscbs, LeiauteDps, TribRegularIbscbs,
+};
 pub use types_os::CteOsBuildData;
 pub use validate::validate_cte_xml;
 

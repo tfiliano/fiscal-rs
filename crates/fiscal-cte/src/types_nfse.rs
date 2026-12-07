@@ -228,27 +228,115 @@ pub struct PisCofins {
     pub tp_ret: Option<String>,
 }
 
-/// `<IBSCBS>` (TCRTCInfoIBSCBS) — grupo declarado pelo emitente para IBS/CBS.
+/// `<IBSCBS>` (TCRTCInfoIBSCBS) - grupo declarado pelo emitente para IBS/CBS.
 /// Irmão de `valores` em `infDPS`. A SEFIN calcula alíquotas/valores e os
 /// devolve na NFS-e; a DPS apenas **declara** CST, classificação e contexto.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// Os campos `tp_oper`, `g_ref_nfse`, `tp_ente_gov`, `dest`, `g_trib_regular`,
+/// `g_dif` e `bens_moveis` só são emitidos no leiaute NT 009
+/// ([`LeiauteDps::Nt009`]); o leiaute anterior os ignora.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct Ibscbs {
-    /// `finNFSe` — finalidade de emissão (`0` normal). No leiaute NT 009 vai
+    /// `finNFSe` - finalidade de emissão (`0` normal). No leiaute NT 009 vai
     /// em `infDPS` (fora deste grupo); sem `IBSCBS`, o builder usa `0`.
     pub fin_nfse: String,
-    /// `indFinal` — operação de uso/consumo pessoal (`0`/`1`).
+    /// `indFinal` - operação de uso/consumo pessoal (`0`/`1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ind_final: Option<String>,
-    /// `cIndOp` — código indicador da operação de fornecimento (6 dígitos).
-    pub c_ind_op: String,
-    /// `indDest` — a respeito do destinatário (`0`/`1`/`2`).
+    /// `cIndOp` - código indicador da operação de fornecimento (6 dígitos).
+    /// Opcional no XSD NT 009; no leiaute anterior é emitido se informado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c_ind_op: Option<String>,
+    /// `tpOper` - tipo de operação com entes governamentais ou serviços sobre
+    /// bens imóveis (`1`..`5`). Só NT 009.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tp_oper: Option<String>,
+    /// `gRefNFSe/refNFSe` - chaves (50) das NFS-e referenciadas (até 99). Só NT 009.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub g_ref_nfse: Vec<String>,
+    /// `tpEnteGov` - tipo de ente governamental (`1` União, `2` Estado,
+    /// `3` DF, `4` Município). Só NT 009.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tp_ente_gov: Option<String>,
+    /// `indDest` - a respeito do destinatário (`0` = próprio tomador,
+    /// `1` = outro). O XSD NT 009 só aceita `0`/`1`.
     pub ind_dest: String,
+    /// `dest` - destinatário, quando `indDest = 1`. Só NT 009.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dest: Option<DestIbscbs>,
+    /// `bensMoveis` - bens móveis objeto de locação (até 1000). Só NT 009.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bens_moveis: Vec<BemMovel>,
     /// `CST` do IBS/CBS (3 dígitos).
     pub cst: String,
-    /// `cClassTrib` — classificação tributária IBS/CBS (6 dígitos).
+    /// `cClassTrib` - classificação tributária IBS/CBS (6 dígitos).
     pub c_class_trib: String,
-    /// `cCredPres` — código de crédito presumido (opcional).
+    /// `cCredPres` - código de crédito presumido (opcional).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub c_cred_pres: Option<String>,
+    /// `gIBSCBS/gTribRegular` - tributação regular. Só NT 009.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_trib_regular: Option<TribRegularIbscbs>,
+    /// `gIBSCBS/gDif` - percentuais de diferimento. Só NT 009.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_dif: Option<DifIbscbs>,
+}
+
+/// Identificação do destinatário (`dest`): CNPJ, CPF, NIF ou motivo de não informação.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum DocDest {
+    Cnpj(String),
+    Cpf(String),
+    /// Número de identificação fiscal no exterior (1 a 40 caracteres).
+    Nif(String),
+    /// `cNaoNIF`: `0` não informado na nota de origem, `1` dispensado, `2` não exigência.
+    CNaoNif(String),
+}
+
+/// `<dest>` (TCRTCInfoDest).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct DestIbscbs {
+    pub doc: DocDest,
+    pub x_nome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<EnderNac>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+}
+
+/// `<gTribRegular>` - CST e classificação da tributação regular.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct TribRegularIbscbs {
+    /// `CSTReg` (3 dígitos).
+    pub cst_reg: String,
+    /// `cClassTribReg` (6 dígitos).
+    pub c_class_trib_reg: String,
+}
+
+/// `<gDif>` - percentuais de diferimento (formato `TSDec3V2`, ex.: `"50.00"`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct DifIbscbs {
+    pub p_dif_uf: String,
+    pub p_dif_mun: String,
+    pub p_dif_cbs: String,
+}
+
+/// `<bensMoveis>` - bem móvel objeto de locação.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct BemMovel {
+    /// `cNCMBemMovel` - NCM.
+    pub c_ncm: String,
+    /// `xNCMBemMovel` - descrição.
+    pub x_ncm: String,
+    /// `qtdNCMBemMovel` - quantidade (até 3 dígitos).
+    pub qtd: String,
 }
