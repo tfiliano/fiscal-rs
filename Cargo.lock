@@ -465,6 +465,7 @@ dependencies = [
  "chrono",
  "fiscal-core",
  "fiscal-crypto",
+ "fiscal-xsd",
  "quick-xml",
  "serde",
  "serde_json",

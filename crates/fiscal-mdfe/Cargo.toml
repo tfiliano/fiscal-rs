@@ -23,4 +23,5 @@ thiserror = "2"
 ts-rs = { version = "12", features = ["serde-compat", "chrono-impl"], optional = true }
 
 [dev-dependencies]
+fiscal-xsd = { path = "../fiscal-xsd", features = ["mdfe"] }
 fiscal-crypto = { path = "../fiscal-crypto", version = "0.2.5" }

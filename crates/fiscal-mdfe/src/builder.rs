@@ -92,6 +92,11 @@ fn build_ide(ide: &Ide, c_mdf: &str, c_dv: &str) -> String {
         tag("cUF", &[], TagContent::Text(&ide.c_uf)),
         tag("tpAmb", &[], TagContent::Text(&ide.tp_amb)),
         tag("tpEmit", &[], TagContent::Text(&ide.tp_emit)),
+    ];
+    if let Some(t) = &ide.tp_transp {
+        children.push(tag("tpTransp", &[], TagContent::Text(t)));
+    }
+    children.extend([
         tag("mod", &[], TagContent::Text(MDFE_MODEL)),
         tag("serie", &[], TagContent::Text(&serie)),
         tag("nMDF", &[], TagContent::Text(&n_mdf)),
@@ -112,7 +117,7 @@ fn build_ide(ide: &Ide, c_mdf: &str, c_dv: &str) -> String {
         ),
         tag("UFIni", &[], TagContent::Text(&ide.uf_ini)),
         tag("UFFim", &[], TagContent::Text(&ide.uf_fim)),
-    ];
+    ]);
 
     children.extend(ide.inf_mun_carrega.iter().map(|m| {
         tag(
@@ -362,19 +367,130 @@ fn build_inf_antt(antt: &InfAntt) -> String {
             ]),
         )
     }));
-    children.extend(antt.vale_ped.iter().map(|vp| {
-        let mut vc = vec![
-            tag("CNPJForn", &[], TagContent::Text(&vp.cnpj_forn)),
-            tag("nCompra", &[], TagContent::Text(&vp.n_compra)),
-        ];
-        if let Some(v) = &vp.v_vale_ped {
-            vc.push(tag("vValePed", &[], TagContent::Text(v)));
-        }
-        vc.push(tag("tpValePed", &[], TagContent::Text(&vp.tp_vale_ped)));
-        vc.push(tag("categCombVeic", &[], TagContent::Text(&vp.categ_comb_veic)));
-        tag("valePed", &[], TagContent::Children(vc))
-    }));
+    if !antt.vale_ped.is_empty() {
+        children.push(build_vale_ped(&antt.vale_ped));
+    }
+    children.extend(antt.inf_contratante.iter().map(build_inf_contratante));
+    children.extend(antt.inf_pag.iter().map(build_inf_pag));
     tag("infANTT", &[], TagContent::Children(children))
+}
+
+/// `valePed` — um único grupo com um `disp` por vale e `categCombVeic` no fim.
+/// A categoria vale para o veículo todo; usa a do primeiro vale informado.
+fn build_vale_ped(vales: &[ValePed]) -> String {
+    let mut children: Vec<String> = vales
+        .iter()
+        .map(|vp| {
+            let mut dc = vec![tag("CNPJForn", &[], TagContent::Text(&vp.cnpj_forn))];
+            if let Some(pg) = &vp.tax_id_pg {
+                let t = if pg.len() == 11 { "CPFPg" } else { "CNPJPg" };
+                dc.push(tag(t, &[], TagContent::Text(pg)));
+            }
+            dc.push(tag("nCompra", &[], TagContent::Text(&vp.n_compra)));
+            if let Some(v) = &vp.v_vale_ped {
+                dc.push(tag("vValePed", &[], TagContent::Text(v)));
+            }
+            dc.push(tag("tpValePed", &[], TagContent::Text(&vp.tp_vale_ped)));
+            tag("disp", &[], TagContent::Children(dc))
+        })
+        .collect();
+    if let Some(first) = vales.first() {
+        children.push(tag(
+            "categCombVeic",
+            &[],
+            TagContent::Text(&first.categ_comb_veic),
+        ));
+    }
+    tag("valePed", &[], TagContent::Children(children))
+}
+
+/// `xNome` + escolha CPF/CNPJ/idEstrangeiro, comum a contratante e pagamento.
+fn party_children(
+    x_nome: &Option<String>,
+    tax_id: &Option<String>,
+    id_estrangeiro: &Option<String>,
+) -> Vec<String> {
+    let mut c = Vec::new();
+    if let Some(n) = x_nome {
+        c.push(tag("xNome", &[], TagContent::Text(n)));
+    }
+    if let Some(t) = tax_id {
+        c.push(tag(tax_id_tag(t), &[], TagContent::Text(t)));
+    } else if let Some(e) = id_estrangeiro {
+        c.push(tag("idEstrangeiro", &[], TagContent::Text(e)));
+    }
+    c
+}
+
+fn build_inf_contratante(c: &InfContratante) -> String {
+    let mut children = party_children(&c.x_nome, &c.tax_id, &c.id_estrangeiro);
+    if let Some(k) = &c.inf_contrato {
+        children.push(tag(
+            "infContrato",
+            &[],
+            TagContent::Children(vec![
+                tag("NroContrato", &[], TagContent::Text(&k.nro_contrato)),
+                tag(
+                    "vContratoGlobal",
+                    &[],
+                    TagContent::Text(&k.v_contrato_global),
+                ),
+            ]),
+        ));
+    }
+    tag("infContratante", &[], TagContent::Children(children))
+}
+
+fn build_inf_pag(p: &InfPag) -> String {
+    let mut children = party_children(&p.x_nome, &p.tax_id, &p.id_estrangeiro);
+    children.extend(p.comp.iter().map(|c| {
+        let mut cc = vec![
+            tag("tpComp", &[], TagContent::Text(&c.tp_comp)),
+            tag("vComp", &[], TagContent::Text(&c.v_comp)),
+        ];
+        if let Some(x) = &c.x_comp {
+            cc.push(tag("xComp", &[], TagContent::Text(x)));
+        }
+        tag("Comp", &[], TagContent::Children(cc))
+    }));
+    children.push(tag("vContrato", &[], TagContent::Text(&p.v_contrato)));
+    if p.ind_alto_desemp {
+        children.push(tag("indAltoDesemp", &[], TagContent::Text("1")));
+    }
+    children.push(tag("indPag", &[], TagContent::Text(&p.ind_pag)));
+    if let Some(v) = &p.v_adiant {
+        children.push(tag("vAdiant", &[], TagContent::Text(v)));
+    }
+    if p.ind_antecipa_adiant {
+        children.push(tag("indAntecipaAdiant", &[], TagContent::Text("1")));
+    }
+    children.extend(p.inf_prazo.iter().map(|x| {
+        tag(
+            "infPrazo",
+            &[],
+            TagContent::Children(vec![
+                tag("nParcela", &[], TagContent::Text(&x.n_parcela)),
+                tag("dVenc", &[], TagContent::Text(&x.d_venc)),
+                tag("vParcela", &[], TagContent::Text(&x.v_parcela)),
+            ]),
+        )
+    }));
+    if let Some(t) = &p.tp_antecip {
+        children.push(tag("tpAntecip", &[], TagContent::Text(t)));
+    }
+    let banc = match &p.inf_banc {
+        InfBanc::Banco {
+            cod_banco,
+            cod_agencia,
+        } => vec![
+            tag("codBanco", &[], TagContent::Text(cod_banco)),
+            tag("codAgencia", &[], TagContent::Text(cod_agencia)),
+        ],
+        InfBanc::Ipef { cnpj } => vec![tag("CNPJIPEF", &[], TagContent::Text(cnpj))],
+        InfBanc::Pix { chave } => vec![tag("PIX", &[], TagContent::Text(chave))],
+    };
+    children.push(tag("infBanc", &[], TagContent::Children(banc)));
+    tag("infPag", &[], TagContent::Children(children))
 }
 
 fn build_prop(p: &Prop) -> String {

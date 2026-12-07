@@ -17,6 +17,7 @@ fn sample() -> MdfeBuildData {
             c_uf: "43".to_string(), // RS
             tp_amb: "2".to_string(),
             tp_emit: "1".to_string(),
+            tp_transp: None,
             serie: 1,
             n_mdf: 123,
             modal: "1".to_string(),
@@ -56,6 +57,8 @@ fn sample() -> MdfeBuildData {
                 rntrc: Some("12345678".to_string()),
                 inf_ciot: vec![],
                 vale_ped: vec![],
+                inf_contratante: vec![],
+                inf_pag: vec![],
             }),
             veic_tracao: VeicTracao {
                 c_int: None,
@@ -287,4 +290,220 @@ fn ferrov_modal_builds_trem_and_wagons() {
     assert!(xml.contains(
         "<vag><pesoBC>60.000</pesoBC><pesoR>59.000</pesoR><serie>002</serie><nVag>12346</nVag><TU>55.000</TU></vag>"
     ));
+}
+
+// ── XSD oficial ──────────────────────────────────────────────────────────────
+
+/// Valida contra o XSD oficial ignorando só o que é do envelope assinado
+/// (a `Signature` entra depois, na assinatura).
+fn xsd_erros(xml: &str) -> Vec<String> {
+    match fiscal_xsd::schemas::mdfe().validate(xml) {
+        Ok(()) => vec![],
+        Err(e) => e.into_iter().filter(|m| !m.contains("Signature")).collect(),
+    }
+}
+
+#[test]
+fn xsd_sample_sem_vale_pedagio_e_valido() {
+    let xml = build_mdfe_xml(&sample()).unwrap();
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn xsd_vale_pedagio_usa_grupo_disp() {
+    let mut data = sample();
+    if let Modal::Rodo(r) = &mut data.modal {
+        r.inf_antt.as_mut().unwrap().vale_ped = vec![ValePed {
+            cnpj_forn: "99000111000165".to_string(),
+            tax_id_pg: None,
+            n_compra: "123456".to_string(),
+            v_vale_ped: Some("20.00".to_string()),
+            tp_vale_ped: "01".to_string(),
+            categ_comb_veic: "02".to_string(),
+        }];
+    }
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert!(xml.contains("<valePed><disp><CNPJForn>"), "{xml}");
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+fn inf_antt_mut(data: &mut MdfeBuildData) -> &mut InfAntt {
+    match &mut data.modal {
+        Modal::Rodo(r) => r.inf_antt.as_mut().unwrap(),
+        _ => panic!("sample é rodoviário"),
+    }
+}
+
+fn contratante_cnpj() -> InfContratante {
+    InfContratante {
+        x_nome: Some("INDUSTRIA CONTRATANTE SA".to_string()),
+        tax_id: Some("11222333000181".to_string()),
+        id_estrangeiro: None,
+        inf_contrato: None,
+    }
+}
+
+fn pagamento_a_vista() -> InfPag {
+    InfPag {
+        x_nome: Some("INDUSTRIA CONTRATANTE SA".to_string()),
+        tax_id: Some("11222333000181".to_string()),
+        id_estrangeiro: None,
+        comp: vec![CompPag {
+            tp_comp: "04".to_string(),
+            v_comp: "1500.00".to_string(),
+            x_comp: None,
+        }],
+        v_contrato: "1500.00".to_string(),
+        ind_alto_desemp: false,
+        ind_pag: "0".to_string(),
+        v_adiant: None,
+        ind_antecipa_adiant: false,
+        inf_prazo: vec![],
+        tp_antecip: None,
+        inf_banc: InfBanc::Pix {
+            chave: "pagamentos@contratante.com.br".to_string(),
+        },
+    }
+}
+
+#[test]
+fn xsd_tp_transp_fica_entre_tp_emit_e_mod() {
+    let mut data = sample();
+    data.ide.tp_emit = "3".to_string();
+    data.ide.tp_transp = Some("1".to_string());
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert!(xml.contains("<tpEmit>3</tpEmit><tpTransp>1</tpTransp><mod>58</mod>"));
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn sem_tp_transp_nao_emite_a_tag() {
+    let xml = build_mdfe_xml(&sample()).unwrap();
+    assert!(!xml.contains("tpTransp"));
+}
+
+#[test]
+fn xsd_contratante_e_pagamento_a_vista() {
+    let mut data = sample();
+    data.ide.tp_emit = "3".to_string();
+    let antt = inf_antt_mut(&mut data);
+    antt.inf_contratante = vec![contratante_cnpj()];
+    antt.inf_pag = vec![pagamento_a_vista()];
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert!(xml.contains(
+        "<infContratante><xNome>INDUSTRIA CONTRATANTE SA</xNome><CNPJ>11222333000181</CNPJ></infContratante>"
+    ));
+    assert!(xml.contains("<infPag>"));
+    assert!(xml.contains("<PIX>pagamentos@contratante.com.br</PIX>"));
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn xsd_pagamento_a_prazo_com_parcelas_e_banco() {
+    let mut data = sample();
+    let antt = inf_antt_mut(&mut data);
+    let mut pag = pagamento_a_vista();
+    pag.comp.push(CompPag {
+        tp_comp: "99".to_string(),
+        v_comp: "100.00".to_string(),
+        x_comp: Some("TAXA DE CARREGAMENTO".to_string()),
+    });
+    pag.v_contrato = "1600.00".to_string();
+    pag.ind_alto_desemp = true;
+    pag.ind_pag = "1".to_string();
+    pag.v_adiant = Some("400.00".to_string());
+    pag.ind_antecipa_adiant = true;
+    pag.inf_prazo = vec![
+        InfPrazo {
+            n_parcela: "001".to_string(),
+            d_venc: "2026-07-10".to_string(),
+            v_parcela: "600.00".to_string(),
+        },
+        InfPrazo {
+            n_parcela: "002".to_string(),
+            d_venc: "2026-08-10".to_string(),
+            v_parcela: "600.00".to_string(),
+        },
+    ];
+    pag.tp_antecip = Some("2".to_string());
+    pag.inf_banc = InfBanc::Banco {
+        cod_banco: "341".to_string(),
+        cod_agencia: "1234".to_string(),
+    };
+    antt.inf_pag = vec![pag];
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn xsd_contratante_estrangeiro_e_contrato() {
+    let mut data = sample();
+    inf_antt_mut(&mut data).inf_contratante = vec![
+        InfContratante {
+            x_nome: Some("EMPRESA EXTERIOR LTDA".to_string()),
+            tax_id: None,
+            id_estrangeiro: Some("AR20123456789".to_string()),
+            inf_contrato: Some(InfContrato {
+                nro_contrato: "CT-2026-01".to_string(),
+                v_contrato_global: "50000.00".to_string(),
+            }),
+        },
+        InfContratante {
+            x_nome: None,
+            tax_id: Some("52998224725".to_string()),
+            id_estrangeiro: None,
+            inf_contrato: None,
+        },
+    ];
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert!(xml.contains("<idEstrangeiro>AR20123456789</idEstrangeiro>"));
+    assert!(xml.contains("<infContrato><NroContrato>CT-2026-01</NroContrato><vContratoGlobal>50000.00</vContratoGlobal></infContrato>"));
+    assert!(xml.contains("<CPF>52998224725</CPF></infContratante>"));
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn xsd_antt_completo_respeita_a_ordem_do_schema() {
+    // RNTRC, infCIOT, valePed, infContratante, infPag, nessa ordem.
+    let mut data = sample();
+    data.ide.tp_emit = "3".to_string();
+    data.ide.tp_transp = Some("2".to_string());
+    let antt = inf_antt_mut(&mut data);
+    antt.inf_ciot = vec![InfCiot {
+        ciot: "123456789012".to_string(),
+        tax_id: "11222333000181".to_string(),
+    }];
+    antt.vale_ped = vec![
+        ValePed {
+            cnpj_forn: "99000111000165".to_string(),
+            tax_id_pg: Some("11222333000181".to_string()),
+            n_compra: "123456".to_string(),
+            v_vale_ped: Some("20.00".to_string()),
+            tp_vale_ped: "01".to_string(),
+            categ_comb_veic: "02".to_string(),
+        },
+        ValePed {
+            cnpj_forn: "99000111000165".to_string(),
+            tax_id_pg: None,
+            n_compra: "123457".to_string(),
+            v_vale_ped: Some("30.00".to_string()),
+            tp_vale_ped: "04".to_string(),
+            categ_comb_veic: "02".to_string(),
+        },
+    ];
+    antt.inf_contratante = vec![contratante_cnpj()];
+    antt.inf_pag = vec![pagamento_a_vista()];
+    let xml = build_mdfe_xml(&data).unwrap();
+    // Um único <valePed> com dois <disp> e categCombVeic no fim.
+    assert_eq!(xml.matches("<valePed>").count(), 1);
+    assert_eq!(xml.matches("<disp>").count(), 2);
+    assert!(xml.contains("<CNPJPg>11222333000181</CNPJPg>"));
+    assert!(xml.contains("</disp><categCombVeic>02</categCombVeic></valePed>"));
+    let pos = |n: &str| xml.find(n).unwrap_or_else(|| panic!("falta {n}"));
+    assert!(pos("<RNTRC>") < pos("<infCIOT>"));
+    assert!(pos("<infCIOT>") < pos("<valePed>"));
+    assert!(pos("<valePed>") < pos("<infContratante>"));
+    assert!(pos("<infContratante>") < pos("<infPag>"));
+    assert!(pos("</infPag>") < pos("</infANTT>"));
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
 }

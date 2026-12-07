@@ -49,6 +49,9 @@ pub struct Ide {
     /// `tpEmit` — issuer type: `1` = transport provider, `2` = own cargo,
     /// `3` = globalized.
     pub tp_emit: String,
+    /// `tpTransp` — transporter type: `1` ETC, `2` TAC, `3` CTC (optional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tp_transp: Option<String>,
     /// `serie` — document series.
     pub serie: u32,
     /// `nMDF` — sequential document number.
@@ -350,6 +353,133 @@ pub struct InfAntt {
     /// `valePed` — vale pedágio obrigatório (0..N). Lei 10.209/2001.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vale_ped: Vec<ValePed>,
+    /// `infContratante` — contratantes do serviço de transporte (0..N).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inf_contratante: Vec<InfContratante>,
+    /// `infPag` — informações de pagamento do contrato (0..N).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inf_pag: Vec<InfPag>,
+}
+
+/// `infContratante` — contratante do serviço de transporte.
+///
+/// Informe exatamente um entre `tax_id` (CPF/CNPJ, tag escolhida pelo tamanho)
+/// e `id_estrangeiro`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct InfContratante {
+    /// `xNome` — razão social ou nome (2..60).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_nome: Option<String>,
+    /// CPF (11) ou CNPJ (14) do contratante.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_id: Option<String>,
+    /// `idEstrangeiro` — identificador de contratante estrangeiro (2..20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_estrangeiro: Option<String>,
+    /// `infContrato` — contrato entre transportador e contratante.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inf_contrato: Option<InfContrato>,
+}
+
+/// `infContrato` — contrato de prestação continuada.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct InfContrato {
+    /// `NroContrato` — número do contrato (2..20).
+    pub nro_contrato: String,
+    /// `vContratoGlobal` — valor global do contrato (decimal, 2 casas).
+    pub v_contrato_global: String,
+}
+
+/// `infPag` — pagamento do contrato de transporte.
+///
+/// Informe exatamente um entre `tax_id` e `id_estrangeiro` para o responsável
+/// pelo pagamento.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct InfPag {
+    /// `xNome` — razão social ou nome do responsável pelo pagamento (2..60).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_nome: Option<String>,
+    /// CPF (11) ou CNPJ (14) do responsável pelo pagamento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_id: Option<String>,
+    /// `idEstrangeiro` — responsável estrangeiro (2..20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_estrangeiro: Option<String>,
+    /// `Comp` — componentes do pagamento (1..N).
+    pub comp: Vec<CompPag>,
+    /// `vContrato` — valor total do contrato (decimal, 2 casas).
+    pub v_contrato: String,
+    /// `indAltoDesemp` — operação de alto desempenho (emite `1` quando true).
+    #[serde(default)]
+    pub ind_alto_desemp: bool,
+    /// `indPag` — `0` à vista, `1` a prazo.
+    pub ind_pag: String,
+    /// `vAdiant` — adiantamento (só pagamento a prazo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_adiant: Option<String>,
+    /// `indAntecipaAdiant` — concorda em antecipar o adiantamento (emite `1`).
+    #[serde(default)]
+    pub ind_antecipa_adiant: bool,
+    /// `infPrazo` — parcelas (só pagamento a prazo).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inf_prazo: Vec<InfPrazo>,
+    /// `tpAntecip` — `0` não permite, `1` permite, `2` permite mediante confirmação.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tp_antecip: Option<String>,
+    /// `infBanc` — dados bancários / IPEF / PIX.
+    pub inf_banc: InfBanc,
+}
+
+/// `Comp` — componente do pagamento.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct CompPag {
+    /// `tpComp` — `01` vale pedágio, `02` impostos, `03` despesas, `04` frete, `99` outros.
+    pub tp_comp: String,
+    /// `vComp` — valor do componente.
+    pub v_comp: String,
+    /// `xComp` — descrição (tipo `99`), 2..60.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_comp: Option<String>,
+}
+
+/// `infPrazo` — parcela de pagamento a prazo.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct InfPrazo {
+    /// `nParcela` — três dígitos (`001`).
+    pub n_parcela: String,
+    /// `dVenc` — vencimento `AAAA-MM-DD`.
+    pub d_venc: String,
+    /// `vParcela` — valor da parcela.
+    pub v_parcela: String,
+}
+
+/// `infBanc` — forma de recebimento do frete (exatamente uma).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum InfBanc {
+    /// `codBanco` + `codAgencia`.
+    Banco {
+        /// `codBanco` — 3 a 5 caracteres.
+        cod_banco: String,
+        /// `codAgencia` — 1 a 10 caracteres.
+        cod_agencia: String,
+    },
+    /// `CNPJIPEF` — instituição de pagamento eletrônico de frete.
+    Ipef {
+        /// CNPJ da IPEF.
+        cnpj: String,
+    },
+    /// `PIX` — chave PIX (2..60).
+    Pix {
+        /// Chave PIX.
+        chave: String,
+    },
 }
 
 /// `valePed` — Vale Pedágio Obrigatório no MDF-e.
@@ -358,7 +488,10 @@ pub struct InfAntt {
 pub struct ValePed {
     /// `CNPJForn` — CNPJ do FVPO habilitado pela ANTT.
     pub cnpj_forn: String,
-    /// `nCompra` — IDVPO gerado pela ANTT.
+    /// `CNPJPg`/`CPFPg` — responsável pelo pagamento do vale (CPF 11 / CNPJ 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_id_pg: Option<String>,
+    /// `nCompra` — IDVPO gerado pela ANTT (só dígitos, 1..20).
     pub n_compra: String,
     /// `vValePed` — valor do vale pedágio em reais.
     #[serde(default, skip_serializing_if = "Option::is_none")]
