@@ -295,13 +295,24 @@ fn ferrov_modal_builds_trem_and_wagons() {
 
 // ── XSD oficial ──────────────────────────────────────────────────────────────
 
-/// Valida contra o XSD oficial ignorando só o que é do envelope assinado
-/// (a `Signature` entra depois, na assinatura).
+/// Valida contra o XSD oficial: o envelope (ignorando só a `Signature`, que
+/// entra na assinatura) **e** o `<rodo>`, que o schema principal não cobre
+/// (`infModal` é `processContents="skip"`).
 fn xsd_erros(xml: &str) -> Vec<String> {
-    match fiscal_xsd::schemas::mdfe().validate(xml) {
+    let mut erros: Vec<String> = match fiscal_xsd::schemas::mdfe().validate(xml) {
         Ok(()) => vec![],
         Err(e) => e.into_iter().filter(|m| !m.contains("Signature")).collect(),
+    };
+    if let (Some(a), Some(b)) = (xml.find("<rodo>"), xml.find("</rodo>")) {
+        let frag = format!(
+            "<rodo xmlns=\"http://www.portalfiscal.inf.br/mdfe\">{}",
+            &xml[a + "<rodo>".len()..b + "</rodo>".len()]
+        );
+        if let Err(e) = fiscal_xsd::schemas::mdfe_rodoviario().validate(&frag) {
+            erros.extend(e.into_iter().map(|m| format!("[rodo] {m}")));
+        }
     }
+    erros
 }
 
 #[test]
@@ -559,4 +570,25 @@ fn xsd_prod_pred_com_lotacao_cep_e_coordenadas() {
 fn sem_prod_pred_nao_emite_o_grupo() {
     let xml = build_mdfe_xml(&sample()).unwrap();
     assert!(!xml.contains("prodPred"));
+}
+
+#[test]
+fn xsd_do_modal_rejeita_conteudo_invalido() {
+    // Sem a validação do <rodo> o schema principal deixaria passar (skip).
+    let mut data = sample();
+    inf_antt_mut(&mut data).vale_ped = vec![ValePed {
+        cnpj_forn: "99000111000165".to_string(),
+        tax_id_pg: None,
+        n_compra: "VP-9".to_string(), // o XSD só aceita dígitos
+        v_vale_ped: Some("20.00".to_string()),
+        tp_vale_ped: "01".to_string(),
+        categ_comb_veic: "02".to_string(),
+    }];
+    let erros = xsd_erros(&build_mdfe_xml(&data).unwrap());
+    assert!(
+        erros
+            .iter()
+            .any(|e| e.starts_with("[rodo]") && e.contains("nCompra")),
+        "{erros:?}"
+    );
 }

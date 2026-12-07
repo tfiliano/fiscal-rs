@@ -55,6 +55,37 @@ pub fn mdfe() -> &'static XsdSchema {
     &MDFE
 }
 
+static MDFE_RODO: XsdSchema =
+    XsdSchema::new("mdfe_rodo_v300", FILES, "mdfeModalRodoviario_v3.00.xsd");
+static MDFE_AEREO: XsdSchema = XsdSchema::new("mdfe_aereo_v300", FILES, "mdfeModalAereo_v3.00.xsd");
+static MDFE_AQUAV: XsdSchema =
+    XsdSchema::new("mdfe_aquav_v300", FILES, "mdfeModalAquaviario_v3.00.xsd");
+static MDFE_FERROV: XsdSchema =
+    XsdSchema::new("mdfe_ferrov_v300", FILES, "mdfeModalFerroviario_v3.00.xsd");
+
+/// Schema do modal rodoviário. O schema principal declara `infModal` como
+/// `xs:any processContents="skip"`, então o conteúdo do modal **não** é validado
+/// por [`mdfe`]: valide o fragmento `<rodo xmlns="http://www.portalfiscal.inf.br/mdfe">…</rodo>`
+/// com este.
+pub fn mdfe_rodoviario() -> &'static XsdSchema {
+    &MDFE_RODO
+}
+
+/// Schema do modal aéreo (`<aereo>`); ver [`mdfe_rodoviario`].
+pub fn mdfe_aereo() -> &'static XsdSchema {
+    &MDFE_AEREO
+}
+
+/// Schema do modal aquaviário (`<aquav>`); ver [`mdfe_rodoviario`].
+pub fn mdfe_aquaviario() -> &'static XsdSchema {
+    &MDFE_AQUAV
+}
+
+/// Schema do modal ferroviário (`<ferrov>`); ver [`mdfe_rodoviario`].
+pub fn mdfe_ferroviario() -> &'static XsdSchema {
+    &MDFE_FERROV
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

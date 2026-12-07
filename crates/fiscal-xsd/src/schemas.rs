@@ -8,7 +8,7 @@
 mod mdfe_300;
 
 #[cfg(feature = "mdfe")]
-pub use mdfe_300::mdfe;
+pub use mdfe_300::{mdfe, mdfe_aereo, mdfe_aquaviario, mdfe_ferroviario, mdfe_rodoviario};
 
 #[cfg(feature = "nfe")]
 mod nfe_400;
