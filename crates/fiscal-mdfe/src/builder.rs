@@ -5,7 +5,7 @@
 //! order required by the XSD:
 //!
 //! ```text
-//! MDFe > infMDFe[@Id] > ide, emit, infModal, infDoc, tot, infAdic?
+//! MDFe > infMDFe[@Id] > ide, emit, infModal, infDoc, seg*, prodPred?, tot, infAdic?
 //! ```
 //!
 //! The reusable XML primitives (`tag`, `TagContent`) come from
@@ -42,6 +42,7 @@ pub fn build_mdfe_xml(data: &MdfeBuildData) -> Result<String, FiscalError> {
         build_inf_doc(&data.inf_doc),
     ]
     .into_iter()
+    .chain(data.seg.iter().map(build_seg))
     .chain(data.prod_pred.as_ref().map(build_prod_pred))
     .chain(std::iter::once(build_tot(&data.tot)))
     .chain(data.inf_adic.as_ref().map(build_inf_adic))
@@ -615,6 +616,34 @@ fn build_inf_doc(doc: &InfDoc) -> String {
 }
 
 // ── tot ──────────────────────────────────────────────────────────────────────
+
+fn build_seg(s: &Seguro) -> String {
+    let mut resp = vec![tag("respSeg", &[], TagContent::Text(&s.inf_resp.resp_seg))];
+    if let Some(doc) = &s.inf_resp.cpf_cnpj {
+        let name = if doc.len() == 11 { "CPF" } else { "CNPJ" };
+        resp.push(tag(name, &[], TagContent::Text(doc)));
+    }
+    let mut children = vec![tag("infResp", &[], TagContent::Children(resp))];
+    if let Some(i) = &s.inf_seg {
+        children.push(tag(
+            "infSeg",
+            &[],
+            TagContent::Children(vec![
+                tag("xSeg", &[], TagContent::Text(&i.x_seg)),
+                tag("CNPJ", &[], TagContent::Text(i.cnpj.as_deref().unwrap_or(""))),
+            ]),
+        ));
+    }
+    if let Some(a) = &s.n_apol {
+        children.push(tag("nApol", &[], TagContent::Text(a)));
+    }
+    children.extend(
+        s.n_aver
+            .iter()
+            .map(|a| tag("nAver", &[], TagContent::Text(a))),
+    );
+    tag("seg", &[], TagContent::Children(children))
+}
 
 fn build_prod_pred(p: &ProdPred) -> String {
     let mut children = vec![

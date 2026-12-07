@@ -108,6 +108,7 @@ fn sample() -> MdfeBuildData {
             c_unid: "01".to_string(),
             q_carga: 1200.5,
         },
+        seg: vec![],
         prod_pred: None,
         inf_adic: Some(InfAdic {
             inf_ad_fisco: None,
@@ -591,4 +592,80 @@ fn xsd_do_modal_rejeita_conteudo_invalido() {
             .any(|e| e.starts_with("[rodo]") && e.contains("nCompra")),
         "{erros:?}"
     );
+}
+
+fn seguro_completo() -> Seguro {
+    Seguro {
+        inf_resp: InfRespSeg {
+            resp_seg: "1".to_string(),
+            cpf_cnpj: None,
+        },
+        inf_seg: Some(InfSeguradora {
+            x_seg: "SEGURADORA TESTE".to_string(),
+            cnpj: Some("33164021000100".to_string()),
+        }),
+        n_apol: Some("APOL123456".to_string()),
+        n_aver: vec!["AVER0001".to_string(), "AVER0002".to_string()],
+    }
+}
+
+#[test]
+fn xsd_seguro_fica_entre_inf_doc_e_prod_pred() {
+    let mut data = sample();
+    data.seg = vec![seguro_completo()];
+    data.prod_pred = Some(ProdPred {
+        tp_carga: "05".to_string(),
+        x_prod: "AUTOPECAS".to_string(),
+        c_ean: None,
+        ncm: None,
+        inf_lotacao: None,
+    });
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert!(xml.contains(
+        "<seg><infResp><respSeg>1</respSeg></infResp><infSeg><xSeg>SEGURADORA TESTE</xSeg><CNPJ>33164021000100</CNPJ></infSeg><nApol>APOL123456</nApol><nAver>AVER0001</nAver><nAver>AVER0002</nAver></seg>"
+    ));
+    let pos = |n: &str| xml.find(n).unwrap();
+    assert!(pos("</infDoc>") < pos("<seg>"));
+    assert!(pos("</seg>") < pos("<prodPred>"));
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn xsd_seguro_contratante_pj_pf_e_multiplos() {
+    let mut data = sample();
+    let mut pj = seguro_completo();
+    pj.inf_resp = InfRespSeg {
+        resp_seg: "2".to_string(),
+        cpf_cnpj: Some("99000111000165".to_string()),
+    };
+    let mut pf = seguro_completo();
+    pf.inf_resp = InfRespSeg {
+        resp_seg: "2".to_string(),
+        cpf_cnpj: Some("12345678909".to_string()),
+    };
+    pf.inf_seg = None;
+    pf.n_aver.clear();
+    data.seg = vec![pj, pf];
+    let xml = build_mdfe_xml(&data).unwrap();
+    assert!(xml.contains("<respSeg>2</respSeg><CNPJ>99000111000165</CNPJ>"));
+    assert!(xml.contains("<respSeg>2</respSeg><CPF>12345678909</CPF>"));
+    assert_eq!(xsd_erros(&xml), Vec::<String>::new());
+}
+
+#[test]
+fn xsd_seguro_rejeita_valores_invalidos() {
+    let mut data = sample();
+    let mut s = seguro_completo();
+    s.n_apol = Some("A".repeat(21)); // máx. 20
+    s.inf_resp.resp_seg = "3".to_string(); // só 1 ou 2
+    data.seg = vec![s];
+    let erros = xsd_erros(&build_mdfe_xml(&data).unwrap());
+    assert!(erros.iter().any(|e| e.contains("nApol")), "{erros:?}");
+    assert!(erros.iter().any(|e| e.contains("respSeg")), "{erros:?}");
+}
+
+#[test]
+fn sem_seguro_nao_emite_o_grupo() {
+    let xml = build_mdfe_xml(&sample()).unwrap();
+    assert!(!xml.contains("<seg>"));
 }

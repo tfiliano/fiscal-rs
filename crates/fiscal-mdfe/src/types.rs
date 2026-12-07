@@ -27,7 +27,10 @@ pub struct MdfeBuildData {
     pub inf_doc: InfDoc,
     /// `<tot>` — document totals.
     pub tot: Tot,
-    /// `<prodPred>` — produto predominante (entre `infDoc` e `tot`).
+    /// `<seg>` — seguros da carga (0..N, entre `infDoc` e `prodPred`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seg: Vec<Seguro>,
+    /// `<prodPred>` — produto predominante (entre `seg` e `tot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prod_pred: Option<ProdPred>,
     /// `<infAdic>` — optional additional information.
@@ -674,6 +677,47 @@ pub struct InfAdic {
     /// `infCpl` — additional taxpayer-interest information.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inf_cpl: Option<String>,
+}
+
+// ── seg ──────────────────────────────────────────────────────────────────────
+
+/// `seg` — seguro da carga.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct Seguro {
+    /// `infResp` — responsável pelo seguro.
+    pub inf_resp: InfRespSeg,
+    /// `infSeg` — seguradora.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inf_seg: Option<InfSeguradora>,
+    /// `nApol` — número da apólice (1..20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_apol: Option<String>,
+    /// `nAver` — números das averbações (0..N, cada um 1..40).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub n_aver: Vec<String>,
+}
+
+/// `infResp` — responsável pelo seguro.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct InfRespSeg {
+    /// `respSeg` — `1` emitente do MDF-e, `2` responsável pela contratação do transporte.
+    pub resp_seg: String,
+    /// CNPJ (14) ou CPF (11) do responsável; obrigatório quando `respSeg` = 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpf_cnpj: Option<String>,
+}
+
+/// `infSeg` — seguradora.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct InfSeguradora {
+    /// `xSeg` — nome da seguradora (1..30).
+    pub x_seg: String,
+    /// `CNPJ` da seguradora (14 dígitos; tag sempre emitida, vazia se `None`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cnpj: Option<String>,
 }
 
 // ── prodPred ─────────────────────────────────────────────────────────────────
