@@ -156,7 +156,7 @@ fn trib_compra_gov_xml() {
 #[test]
 fn cred_pres_ibs_zfm_xml() {
     let data = IbsCbsData::new("00", "12345678")
-        .g_cred_pres_ibs_zfm(GCredPresIbsZfmData::new("1", "100.00").compet_apur("2025-06"));
+        .g_cred_pres_ibs_zfm(GCredPresIbsZfmData::new("2025-06", "1", "100.00"));
     let xml = build_ibs_cbs_xml(&data);
     assert!(xml.contains("<gCredPresIBSZFM>"));
     assert!(xml.contains("<competApur>2025-06</competApur>"));
@@ -449,4 +449,114 @@ fn ibs_cbs_tot_g_estorno_cred_empty_strings_no_emit() {
     data.g_estorno_cred_v_cbs_est_cred = Some("".into());
     let xml = build_ibs_cbs_tot_xml(&data);
     assert!(!xml.contains("<gEstornoCred>"));
+}
+
+// ── XSD conformance (PL_010) ────────────────────────────────────────────
+
+mod xsd {
+    use super::*;
+    use crate::tax_is::{IsData, build_is_xml};
+    use fiscal_xsd::XsdSchema;
+
+    static FILES: &[(&str, &[u8])] = &[
+        (
+            "DFeTiposBasicos_v1.00.xsd",
+            include_bytes!("../../../fiscal-xsd/schemas/nfe_pl010/DFeTiposBasicos_v1.00.xsd"),
+        ),
+        (
+            "wrap.xsd",
+            br#"<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+  <xs:include schemaLocation="DFeTiposBasicos_v1.00.xsd"/>
+  <xs:element name="IBSCBS" type="TTribNFe"/>
+  <xs:element name="IS" type="TIS"/>
+</xs:schema>"#,
+        ),
+    ];
+    static WRAP: XsdSchema = XsdSchema::new("core_ibs_wrap", FILES, "wrap.xsd");
+
+    fn check(xml: &str) {
+        if let Err(e) = WRAP.validate(xml) {
+            panic!("XSD invalido: {e:?}\n{xml}");
+        }
+    }
+
+    fn g() -> GIbsCbsData {
+        GIbsCbsData::new(
+            "100.00",
+            GIbsUfData::new("0.1000", "0.10"),
+            GIbsMunData::new("0.0500", "0.05"),
+            GCbsData::new("0.9000", "0.90"),
+        )
+        .v_ibs("0.15")
+    }
+
+    #[test]
+    fn sanity_basic_valid() {
+        check(&build_ibs_cbs_xml(&IbsCbsData::new("000", "000001").g_ibs_cbs(g())));
+    }
+
+    #[test]
+    fn trib_regular_dentro_de_gibscbs() {
+        let d = IbsCbsData::new("000", "000001").g_ibs_cbs(g()).g_trib_regular(
+            GTribRegularData::new(
+                "000", "000001", "0.1000", "0.10", "0.0500", "0.05", "0.9000", "0.90",
+            ),
+        );
+        let xml = build_ibs_cbs_xml(&d);
+        assert!(xml.contains("</gCBS><gTribRegular>"), "{xml}");
+        check(&xml);
+    }
+
+    #[test]
+    fn trib_compra_gov_dentro_de_gibscbs() {
+        let d = IbsCbsData::new("000", "000001").g_ibs_cbs(g()).g_trib_compra_gov(
+            GTribCompraGovData::new("0.1000", "0.10", "0.0500", "0.05", "0.9000", "0.90"),
+        );
+        check(&build_ibs_cbs_xml(&d));
+    }
+
+    #[test]
+    fn zfm_com_estorno_ordem_xsd() {
+        let d = IbsCbsData::new("000", "000001")
+            .g_ibs_cbs(g())
+            .g_estorno_cred(GEstornoCredData::new("1.00", "1.00"))
+            .g_cred_pres_ibs_zfm(GCredPresIbsZfmData::new("2026-12", "1", "1.00"));
+        let xml = build_ibs_cbs_xml(&d);
+        assert!(xml.find("<gEstornoCred>").unwrap() < xml.find("<gCredPresIBSZFM>").unwrap());
+        check(&xml);
+    }
+
+    #[test]
+    fn zfm_competapur_obrigatorio() {
+        let d = IbsCbsData::new("000", "000001")
+            .g_ibs_cbs(g())
+            .g_cred_pres_ibs_zfm(GCredPresIbsZfmData::new("2026-12", "1", "1.00"));
+        let xml = build_ibs_cbs_xml(&d);
+        assert!(xml.contains("<competApur>2026-12</competApur>"), "{xml}");
+        check(&xml);
+    }
+
+    #[test]
+    fn ajuste_compet_e_estorno_validam() {
+        let d = IbsCbsData::new("000", "000001")
+            .g_ajuste_compet(GAjusteCompetData::new("2026-12", "1.00", "1.00"))
+            .g_estorno_cred(GEstornoCredData::new("1.00", "1.00"));
+        check(&build_ibs_cbs_xml(&d));
+    }
+
+    #[test]
+    fn is_so_cst_e_classificacao_valida() {
+        let xml = build_is_xml(&IsData::cst_only("000", "000001"));
+        assert!(!xml.contains("<vIS>"), "{xml}");
+        check(&xml);
+    }
+
+    #[test]
+    fn is_com_valores_valida() {
+        let d = IsData::new("000", "000001", "5.00")
+            .v_bc_is("100.00")
+            .p_is("5.0000");
+        check(&build_is_xml(&d));
+    }
 }

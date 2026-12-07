@@ -36,7 +36,8 @@ pub struct IsData {
     pub u_trib: Option<String>,
     /// Taxable quantity (optional, e.g. "10.0000")
     pub q_trib: Option<String>,
-    /// IS tax value (e.g. "5.00")
+    /// IS tax value (e.g. "5.00"). Empty means "no values block": `vIS` is
+    /// omitted (the XSD only admits `vIS` together with `vBCIS`).
     pub v_is: String,
 }
 
@@ -55,6 +56,16 @@ impl IsData {
             cst_is: cst_is.into(),
             c_class_trib_is: c_class_trib_is.into(),
             v_is: v_is.into(),
+            ..Default::default()
+        }
+    }
+    /// Create an `IsData` with only CST and classification (`CSTIS` +
+    /// `cClassTribIS`), with no values block: no `vIS` is emitted. This is the
+    /// shape the XSD accepts for situations without IS calculation.
+    pub fn cst_only(cst_is: impl Into<String>, c_class_trib_is: impl Into<String>) -> Self {
+        Self {
+            cst_is: cst_is.into(),
+            c_class_trib_is: c_class_trib_is.into(),
             ..Default::default()
         }
     }
@@ -108,7 +119,9 @@ fn calculate_is(data: &IsData) -> TaxElement {
         fields.push(Some(TaxField::new("qTrib", q_trib)));
     }
 
-    fields.push(Some(TaxField::new("vIS", &data.v_is)));
+    if !data.v_is.is_empty() {
+        fields.push(Some(TaxField::new("vIS", &data.v_is)));
+    }
 
     TaxElement {
         outer_tag: None,

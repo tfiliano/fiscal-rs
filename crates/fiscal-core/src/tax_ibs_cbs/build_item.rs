@@ -83,7 +83,11 @@ fn build_g_cbs(data: &GCbsData) -> String {
     tag("gCBS", &[], TagContent::Children(children))
 }
 
-fn build_g_ibs_cbs(data: &GIbsCbsData) -> String {
+fn build_g_ibs_cbs(
+    data: &GIbsCbsData,
+    regular: Option<&GTribRegularData>,
+    compra_gov: Option<&GTribCompraGovData>,
+) -> String {
     let mut children = vec![tag("vBC", &[], TagContent::Text(&data.v_bc))];
     children.push(build_g_ibs_uf(&data.g_ibs_uf));
     children.push(build_g_ibs_mun(&data.g_ibs_mun));
@@ -91,6 +95,13 @@ fn build_g_ibs_cbs(data: &GIbsCbsData) -> String {
     let v_ibs_val = data.v_ibs.as_deref().unwrap_or("0.00");
     children.push(tag("vIBS", &[], TagContent::Text(v_ibs_val)));
     children.push(build_g_cbs(&data.g_cbs));
+    // XSD (TCIBS): gTribRegular and gTribCompraGov close gIBSCBS, after gCBS.
+    if let Some(g) = regular {
+        children.push(build_g_trib_regular(g));
+    }
+    if let Some(g) = compra_gov {
+        children.push(build_g_trib_compra_gov(g));
+    }
     tag("gIBSCBS", &[], TagContent::Children(children))
 }
 
@@ -228,10 +239,11 @@ fn build_g_transf_cred(data: &GTransfCredData) -> String {
 }
 
 fn build_g_cred_pres_ibs_zfm(data: &GCredPresIbsZfmData) -> String {
-    let mut children: Vec<String> = Vec::new();
-    if let Some(ref ca) = data.compet_apur {
-        children.push(tag("competApur", &[], TagContent::Text(ca)));
-    }
+    let mut children: Vec<String> = vec![tag(
+        "competApur",
+        &[],
+        TagContent::Text(&data.compet_apur),
+    )];
     children.push(tag(
         "tpCredPresIBSZFM",
         &[],
@@ -301,41 +313,42 @@ pub fn build_ibs_cbs_xml(data: &IbsCbsData) -> String {
     if data.ind_doacao {
         children.push(tag("indDoacao", &[], TagContent::Text("1")));
     }
-    // gIBSCBS (ad-valorem) -- choice with gIBSCBSMono
+    // XSD (TTribNFe): choice(gIBSCBS | gIBSCBSMono | gTransfCred | gAjusteCompet),
+    // then gEstornoCred, then choice(gCredPresOper | gCredPresIBSZFM).
+    // gTribRegular / gTribCompraGov live INSIDE gIBSCBS (after gCBS).
     if let Some(ref g) = data.g_ibs_cbs {
-        children.push(build_g_ibs_cbs(g));
+        children.push(build_g_ibs_cbs(
+            g,
+            data.g_trib_regular.as_ref(),
+            data.g_trib_compra_gov.as_ref(),
+        ));
+    } else {
+        // Without gIBSCBS the XSD has no valid place for these groups; keep
+        // emitting them so the caller's data is not silently dropped.
+        if let Some(ref g) = data.g_trib_regular {
+            children.push(build_g_trib_regular(g));
+        }
+        if let Some(ref g) = data.g_trib_compra_gov {
+            children.push(build_g_trib_compra_gov(g));
+        }
     }
-    // gTribRegular -- appended inside IBSCBS after gIBSCBS
-    if let Some(ref g) = data.g_trib_regular {
-        children.push(build_g_trib_regular(g));
-    }
-    // gTribCompraGov
-    if let Some(ref g) = data.g_trib_compra_gov {
-        children.push(build_g_trib_compra_gov(g));
-    }
-    // gIBSCBSMono -- choice with gIBSCBS
     if let Some(ref g) = data.g_ibs_cbs_mono {
         children.push(build_g_ibs_cbs_mono(g));
     }
-    // gTransfCred
     if let Some(ref g) = data.g_transf_cred {
         children.push(build_g_transf_cred(g));
     }
-    // gCredPresIBSZFM
-    if let Some(ref g) = data.g_cred_pres_ibs_zfm {
-        children.push(build_g_cred_pres_ibs_zfm(g));
-    }
-    // gAjusteCompet
     if let Some(ref g) = data.g_ajuste_compet {
         children.push(build_g_ajuste_compet(g));
     }
-    // gEstornoCred
     if let Some(ref g) = data.g_estorno_cred {
         children.push(build_g_estorno_cred(g));
     }
-    // gCredPresOper
     if let Some(ref g) = data.g_cred_pres_oper {
         children.push(build_g_cred_pres_oper(g));
+    }
+    if let Some(ref g) = data.g_cred_pres_ibs_zfm {
+        children.push(build_g_cred_pres_ibs_zfm(g));
     }
     tag("IBSCBS", &[], TagContent::Children(children))
 }

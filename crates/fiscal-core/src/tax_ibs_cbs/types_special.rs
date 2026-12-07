@@ -37,8 +37,8 @@ impl GTransfCredData {
 #[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct GCredPresIbsZfmData {
-    /// Competencia de apuracao (`competApur`), e.g. `"2025-06"`. Optional.
-    pub compet_apur: Option<String>,
+    /// Competencia de apuracao (`competApur`), e.g. `"2025-06"`. Required by the XSD.
+    pub compet_apur: String,
     /// Tipo de credito presumido ZFM (`tpCredPresIBSZFM`).
     pub tp_cred_pres_ibs_zfm: String,
     /// Valor do credito presumido ZFM (`vCredPresIBSZFM`).
@@ -47,19 +47,22 @@ pub struct GCredPresIbsZfmData {
 
 impl GCredPresIbsZfmData {
     /// Create a new `GCredPresIbsZfmData`.
+    ///
+    /// `compet_apur` (`AAAA-MM`) is mandatory in the XSD.
     pub fn new(
+        compet_apur: impl Into<String>,
         tp_cred_pres_ibs_zfm: impl Into<String>,
         v_cred_pres_ibs_zfm: impl Into<String>,
     ) -> Self {
         Self {
             tp_cred_pres_ibs_zfm: tp_cred_pres_ibs_zfm.into(),
             v_cred_pres_ibs_zfm: v_cred_pres_ibs_zfm.into(),
-            compet_apur: None,
+            compet_apur: compet_apur.into(),
         }
     }
     /// Set competencia de apuracao.
     pub fn compet_apur(mut self, v: impl Into<String>) -> Self {
-        self.compet_apur = Some(v.into());
+        self.compet_apur = v.into();
         self
     }
 }

@@ -423,6 +423,7 @@ version = "0.7.0"
 dependencies = [
  "base64",
  "chrono",
+ "fiscal-xsd",
  "quick-xml",
  "serde",
  "serde_json",
